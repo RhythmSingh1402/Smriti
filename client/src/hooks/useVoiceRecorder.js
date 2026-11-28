@@ -24,6 +24,7 @@ export function useVoiceRecorder({
   const recognitionRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const finalBufferRef = useRef('');
+  const interimBufferRef = useRef('');
 
   const SpeechRecognition =
     typeof window !== 'undefined'
@@ -49,8 +50,7 @@ export function useVoiceRecorder({
 
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
-    }
-    if (streamRef.current) {
+    } else if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
@@ -82,7 +82,9 @@ export function useVoiceRecorder({
     streamRef.current = stream;
     chunksRef.current = [];
 
-    const recorder = new MediaRecorder(stream);
+    const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+    const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t));
+    const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
     mediaRecorderRef.current = recorder;
 
     recorder.ondataavailable = (e) => {
@@ -90,9 +92,13 @@ export function useVoiceRecorder({
     };
 
     recorder.onstop = async () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
       const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-      if (blob.size < 1500) {
-        onError?.('Recording was too short. Please try speaking again.');
+      if (blob.size < 800) {
+        onError?.('Recording was too short. Please hold or speak a little longer.');
         return;
       }
       try {
@@ -100,14 +106,14 @@ export function useVoiceRecorder({
         if (res.success && res.data?.text?.trim()) {
           onTranscript?.(res.data.text.trim());
         } else {
-          onError?.('Could not transcribe audio. Please try again or type below.');
+          onError?.(res.data?.message || 'Could not transcribe audio. Please try again or type below.');
         }
       } catch (err) {
         onError?.(err.message);
       }
     };
 
-    recorder.start();
+    recorder.start(250);
     setIsListening(true);
 
     // Extended listening interval for elderly users
@@ -128,6 +134,7 @@ export function useVoiceRecorder({
     recognition.lang = language === 'en' ? 'en-IN' : 'hi-IN';
 
     finalBufferRef.current = '';
+    interimBufferRef.current = '';
     setInterimText('');
 
     const resetSilenceTimer = () => {
@@ -153,7 +160,9 @@ export function useVoiceRecorder({
           interim += piece;
         }
       }
-      setInterimText((finalBufferRef.current + ' ' + interim).trim());
+      const combined = (finalBufferRef.current + ' ' + interim).trim();
+      interimBufferRef.current = combined;
+      setInterimText(combined);
     };
 
     recognition.onerror = (e) => {
@@ -166,7 +175,8 @@ export function useVoiceRecorder({
     recognition.onend = () => {
       clearTimers();
       setIsListening(false);
-      const finalText = finalBufferRef.current.trim() || interimText.trim();
+      const finalText = finalBufferRef.current.trim() || interimBufferRef.current.trim();
+      interimBufferRef.current = '';
       setInterimText('');
       if (finalText) {
         onTranscript?.(finalText);

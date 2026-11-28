@@ -18,14 +18,22 @@ class SpeechService {
     }
 
     try {
-      const FormData = (await import('formdata-node')).FormData;
-      const { Blob } = (await import('buffer'));
+      const mimeType = (options.mimeType || 'audio/webm').split(';')[0].trim();
+      const ext = mimeType.includes('wav')
+        ? 'wav'
+        : mimeType.includes('ogg')
+          ? 'ogg'
+          : mimeType.includes('mp4')
+            ? 'mp4'
+            : 'webm';
 
       const formData = new FormData();
-      const audioBlob = new Blob([audioBuffer], { type: options.mimeType || 'audio/webm' });
-      formData.append('file', audioBlob, 'audio.webm');
+      const audioBlob = new Blob([audioBuffer], { type: mimeType });
+      formData.append('file', audioBlob, `audio.${ext}`);
       formData.append('model', 'whisper-large-v3-turbo');
-      formData.append('language', options.language || '');
+      if (options.language) {
+        formData.append('language', options.language);
+      }
       formData.append('response_format', 'verbose_json');
 
       if (options.prompt) {
