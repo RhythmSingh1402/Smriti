@@ -33,22 +33,76 @@ router.post('/process', async (req, res) => {
 
     // Get conversation context
     const context = contextService.getRecentContext();
+    const lastAssistant = context.slice().reverse().find(c => c.role === 'assistant');
+    const lastEntities = lastAssistant?.entities ? JSON.parse(lastAssistant.entities) : null;
+
+    // Handle pending clarification or confirmation in fallback mode
+    const trimmedLower = text.trim().toLowerCase();
+    const isAffirmative = /^(?:haan|ha|yes|ji|ji haan|theek hai|ok|okay|kar do|confirm)$/i.test(trimmedLower);
+
+    if (lastAssistant?.intent === 'DELETE_MEMORY' && lastEntities?.pending_delete_id && isAffirmative) {
+      const deleted = memoryService.delete(lastEntities.pending_delete_id);
+      const reply = 'Theek hai, maine woh yaad delete kar di hai.';
+      contextService.addMessage('user', text, 'DELETE_MEMORY', lastEntities);
+      contextService.addMessage('assistant', reply, 'DELETE_MEMORY', { deleted });
+      return res.json({
+        success: true,
+        data: { intent: 'DELETE_MEMORY', response: reply, mode: 'fallback', db_result: deleted }
+      });
+    }
+
+    if (lastAssistant?.intent === 'CREATE_EVENT_NEED_TIME' && lastEntities) {
+      const { extractEntities } = require('../services/fallbackAI');
+      const timeEntities = extractEntities(text, 'CREATE_EVENT');
+      if (timeEntities.time) {
+        const merged = { ...lastEntities, time: timeEntities.time };
+        const dbResult = executeIntent('CREATE_EVENT', merged, lastEntities.originalText || text);
+        const reply = generateResponse('CREATE_EVENT', merged, dbResult, 'hi');
+        contextService.addMessage('user', text, 'CREATE_EVENT', merged);
+        contextService.addMessage('assistant', reply, 'CREATE_EVENT', merged);
+        return res.json({
+          success: true,
+          data: { intent: 'CREATE_EVENT', entities: merged, response: reply, mode: 'fallback', db_result: dbResult }
+        });
+      }
+    }
 
     // Process through AI
     const aiResult = await aiService.processInput(text, context);
+
+    // Ask for missing time on CREATE_EVENT before saving
+    if (aiResult.intent === 'CREATE_EVENT' && !aiResult.entities?.time && !aiResult.requires_clarification) {
+      const reply = aiResult.response_language === 'en'
+        ? 'What time should I schedule this for?'
+        : 'Kitne baje jaana hai?';
+      const pendingEntities = { ...aiResult.entities, originalText: text };
+      contextService.addMessage('assistant', reply, 'CREATE_EVENT_NEED_TIME', pendingEntities);
+      return res.json({
+        success: true,
+        data: {
+          intent: 'CREATE_EVENT',
+          entities: aiResult.entities,
+          response: reply,
+          mode: aiResult.mode,
+          requires_clarification: true
+        }
+      });
+    }
 
     // Execute the intent
     let dbResult = null;
     let response = aiResult.response;
 
-    // If using fallback mode, we need to execute DB operations and generate response
     if (aiResult.mode === 'fallback' || !response) {
       dbResult = executeIntent(aiResult.intent, aiResult.entities, text);
       if (!response) {
         response = generateResponse(aiResult.intent, aiResult.entities, dbResult, aiResult.response_language);
       }
+      const ctxEntities = aiResult.intent === 'DELETE_MEMORY' && dbResult?.memory
+        ? { ...aiResult.entities, pending_delete_id: dbResult.memory.id }
+        : aiResult.entities;
+      contextService.addMessage('assistant', response, aiResult.intent, ctxEntities);
     } else {
-      // Even with Gemini, execute the DB operation
       dbResult = executeIntent(aiResult.intent, aiResult.entities, text);
     }
 

@@ -43,8 +43,10 @@ class AIService {
       result.mode = 'fallback';
     }
 
-    // Store assistant response in context
-    contextService.addMessage('assistant', result.response, result.intent, result.entities);
+    // Store assistant response in context only if already generated
+    if (result.response) {
+      contextService.addMessage('assistant', result.response, result.intent, result.entities);
+    }
 
     return result;
   }

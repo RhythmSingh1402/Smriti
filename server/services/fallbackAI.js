@@ -209,13 +209,21 @@ function extractEntities(text, intent) {
     const itemMatch = text.match(/(?:mera|meri|mere|my)\s+(\S+(?:\s+\S+)?)\s+(?:kahan|where|kidhar)/i);
     if (itemMatch) entities.item = itemMatch[1];
 
-    // "X ko Y mein rakha" pattern
-    const storeMatch = text.match(/(?:maine|mene|i)?\s*(?:apna|apni|apne|my)?\s*(\S+(?:\s+\S+)?)\s+(?:.*?)\s*(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh)/i);
-    if (storeMatch) entities.item = storeMatch[1];
+    // "apna X ... Y mein rakha" pattern
+    const storeMatch = text.match(/(?:maine|mene|i)\s+(?:apna|apni|apne|my)\s+(\S+)\s+(?:.*?)\s*(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|put|kept)/i);
+    if (storeMatch) {
+      entities.item = storeMatch[1];
+      entities.category = 'item_location';
+      const afterItem = text.slice(text.toLowerCase().indexOf(storeMatch[1].toLowerCase()) + storeMatch[1].length);
+      const locAfter = afterItem.match(/^\s*(.+?)\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
+      if (locAfter) entities.location = locAfter[1].trim();
+    }
 
-    // Location extraction
-    const locationMatch = text.match(/(\S+(?:\s+\S+){0,3})\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
-    if (locationMatch) entities.location = locationMatch[1];
+    // Fallback location extraction if not matched above
+    if (!entities.location) {
+      const locationMatch = text.match(/(\S+(?:\s+\S+){0,2})\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
+      if (locationMatch) entities.location = locationMatch[1];
+    }
   }
 
   // Extract snooze duration
