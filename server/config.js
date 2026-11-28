@@ -11,7 +11,7 @@ const config = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
 
   // Database
-  dbPath: path.resolve(__dirname, '..', 'data', 'smriti.db'),
+  dbPath: process.env.SMRITI_DB_PATH || path.resolve(__dirname, '..', 'data', 'smriti.db'),
   dataDir: path.resolve(__dirname, '..', 'data'),
 
   // AI availability

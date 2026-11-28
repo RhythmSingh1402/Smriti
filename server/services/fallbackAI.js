@@ -1,116 +1,153 @@
 /**
  * Fallback rule-based AI engine
  * Works without any external API keys
- * Supports Hindi, English, and Hinglish intent classification
+ * Supports Hindi (Devanagari & Romanized), English, and Hinglish
  */
 
+const DEVANAGARI_WORDS = {
+  'मैंने': 'maine', 'मेरा': 'mera', 'मेरी': 'meri', 'मेरे': 'mere',
+  'अपना': 'apna', 'अपनी': 'apni', 'अपने': 'apne', 'मुझे': 'mujhe',
+  'मुझको': 'mujhe', 'मैं': 'main', 'आप': 'aap', 'हम': 'hum',
+  'कहाँ': 'kahan', 'कहां': 'kahan', 'किधर': 'kidhar', 'कब': 'kab',
+  'क्या': 'kya', 'कितने': 'kitne', 'कितना': 'kitna', 'कौन': 'kaun',
+  'रखा': 'rakha', 'रखी': 'rakhi', 'रख': 'rakh', 'दिया': 'diya',
+  'दिए': 'diye', 'लिया': 'liya', 'ली': 'li', 'किया': 'kiya',
+  'है': 'hai', 'हैं': 'hain', 'था': 'tha', 'थी': 'thi', 'थे': 'the',
+  'में': 'mein', 'पर': 'par', 'पे': 'pe', 'को': 'ko', 'का': 'ka',
+  'की': 'ki', 'के': 'ke', 'से': 'se', 'और': 'aur', 'या': 'ya',
+  'नहीं': 'nahi', 'हाँ': 'haan', 'हां': 'haan', 'जी': 'ji',
+  'आज': 'aaj', 'कल': 'kal', 'परसों': 'parso', 'सुबह': 'subah',
+  'शाम': 'shaam', 'दोपहर': 'dopahar', 'रात': 'raat', 'बजे': 'baje',
+  'घंटे': 'ghante', 'मिनट': 'minute', 'बाद': 'baad', 'पहले': 'pehle',
+  'याद': 'yaad', 'दिलाना': 'dilana', 'दिला': 'dila', 'भूल': 'bhool',
+  'जाना': 'jaana', 'करना': 'karna', 'कर': 'kar', 'दो': 'do',
+  'बताओ': 'batao', 'बताइए': 'bataiye', 'बोलो': 'bolo', 'धीरे': 'dheere',
+  'तेज': 'tez', 'दोबारा': 'dobara', 'फिर': 'phir', 'हटाओ': 'hatao',
+  'चश्मा': 'chashma', 'चाबी': 'chabi', 'दवाई': 'dawai', 'दवा': 'dawa',
+  'गोली': 'goli', 'डॉक्टर': 'doctor', 'बिल': 'bill', 'बिजली': 'bijli',
+  'दूध': 'doodh', 'रुपये': 'rupaye', 'रुपए': 'rupaye', 'पैसे': 'paise',
+  'सोमवार': 'somvar', 'मंगलवार': 'mangalvar', 'बुधवार': 'budhvar',
+  'गुरुवार': 'guruvar', 'शुक्रवार': 'shukravar', 'शनिवार': 'shanivar',
+  'रविवार': 'ravivar', 'अपॉइंटमेंट': 'appointment', 'मीटिंग': 'meeting',
+  'कैंसिल': 'cancel', 'डिलीट': 'delete', 'शेड्यूल': 'schedule',
+  'अगली': 'agli', 'खर्चा': 'kharcha', 'बेडरूम': 'bedroom', 'किचन': 'kitchen',
+  'अलमारी': 'almari', 'टेबल': 'table', 'दवाइयां': 'dawai'
+};
+
+const STOP_WORDS = new Set([
+  'maine', 'mene', 'mera', 'meri', 'mere', 'apna', 'apni', 'apne', 'mujhe',
+  'main', 'aap', 'kya', 'kahan', 'kaha', 'kidhar', 'kab', 'kitna', 'kitne',
+  'hai', 'hain', 'tha', 'thi', 'the', 'mein', 'me', 'mai', 'par', 'pe',
+  'ko', 'ka', 'ki', 'ke', 'se', 'aur', 'nahi', 'haan', 'rakha', 'rakhi',
+  'rakh', 'diya', 'diye', 'liya', 'li', 'kiya', 'karna', 'batao', 'bataiye',
+  'i', 'my', 'me', 'where', 'is', 'are', 'was', 'were', 'did', 'do', 'does',
+  'have', 'has', 'had', 'when', 'what', 'how', 'much', 'the', 'a', 'an',
+  'in', 'on', 'at', 'to', 'for', 'of', 'with', 'put', 'kept', 'placed',
+  'taken', 'took', 'paid', 'pay', 'yaad', 'remember', 'tell', 'find', 'check',
+  'aaj', 'kal', 'today', 'tomorrow', 'please', 'last', 'time'
+]);
+
+function normalizeText(text) {
+  if (!text) return '';
+  if (!/[\u0900-\u097F]/.test(text)) return text;
+  return text
+    .split(/(\s+|[?,।.!]+)/)
+    .map((token) => DEVANAGARI_WORDS[token] || token)
+    .join('');
+}
+
+function extractSearchKeywords(text) {
+  const norm = normalizeText(text).toLowerCase().replace(/[?,।.!]/g, ' ');
+  return norm
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+}
+
 const INTENT_PATTERNS = {
-  STORE_MEMORY: {
-    patterns: [
-      /(?:maine|mene|i)\s+(?:.*?)(?:rakha|rakh\s*diya|rakh\s*di|put|placed|kept)/i,
-      /(?:maine|mene|i)\s+(?:.*?)(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh)/i,
-      /(?:yaad\s*rakh|remember\s*that|note\s*down|save\s*this)/i,
-      /(?:maine|i)\s+(?:.*?)(?:hai|hain|is|are)\s*$/i,
-    ],
-    excludePatterns: [/kahan|where|kidhar|kab|when/i]
-  },
   RETRIEVE_MEMORY: {
     patterns: [
-      /(?:mera|meri|mere|my)\s+(?:.*?)(?:kahan|kaha|kidhar|where)/i,
-      /(?:kahan|where|kidhar)\s+(?:hai|hain|is|are|rakha|rakhi)/i,
-      /(?:kya\s+aap|do\s+you)\s+(?:.*?)(?:yaad|remember)/i,
-      /(?:bata(?:o|iye|ye)?|tell\s*me)\s+(?:.*?)(?:kahan|where)/i,
+      /(?:mera|meri|mere|my)\s+.*?(?:kahan|kaha|kidhar|where)/i,
+      /(?:kahan|kaha|where|kidhar)\s+(?:hai|hain|is|are|was|were|rakha|rakhi|did)/i,
+      /(?:where|kahan|kidhar)\s+(?:did\s+i|is|are|was)\s+.*?(?:put|keep|kept|place|my)/i,
+      /(?:find|locate|search|batao|bataiye|tell\s*me)\s+(?:where|my|about|mera|meri)/i,
+      /(?:kya\s+aap|do\s+you)\s+.*?(?:yaad|remember|know)/i,
     ]
   },
-  UPDATE_MEMORY: {
+  QUERY_RECORD: {
     patterns: [
-      /(?:actually|darasal|asal\s*mein|correction)/i,
-      /(?:nahi|no|not)\s*,?\s*(?:.*?)(?:mein|in|on|par|pe)/i,
-      /(?:change|badal|update)\s+(?:.*?)(?:to|ko|se)/i,
+      /(?:kya\s+maine|have\s+i|did\s+i|kya\s+aaj)\s+.*?(?:li|liya|kiya|taken|done|paid|bhara|diya|diye)/i,
+      /(?:kab|when)\s+.*?(?:kiya|liya|taken|done|paid|bhara|diya|pay)/i,
+      /(?:kitna|kitne|how\s*much)\s+.*?(?:diya|diye|paid|spent|kharch)/i,
     ]
   },
-  DELETE_MEMORY: {
+  LOG_MEDICATION: {
     patterns: [
-      /(?:delete|hata|mita|remove|bhool\s*ja|forget)\s+(?:.*?)(?:yaad|memory|record)/i,
-      /(?:woh|that|ye|this)\s+(?:.*?)(?:delete|hata|remove|mita)/i,
-    ]
+      /(?:dawai|dawa|medicine|tablet|goli|pill).*?(?:le\s*li|kha\s*li|li\s*hai|le\s*liya|taken|took|had)/i,
+      /(?:maine|mene|i)\s+.*?(?:dawai|dawa|medicine|tablet|goli|pill)/i,
+      /(?:subah|morning|shaam|evening|dopahar|afternoon|raat|night)\s+(?:ki|ka)?\s*(?:dawai|medicine|tablet|goli)/i,
+    ],
+    excludePatterns: [/\b(?:kya\s+maine|have\s+i|did\s+i|kab|when)\b/i]
   },
-  CREATE_EVENT: {
+  LOG_EXPENSE: {
     patterns: [
-      /(?:kal|aaj|parso|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s*week|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)\s+(?:.*?)(?:jaana|jana|hai|appointment|meeting|doctor|dentist)/i,
-      /(?:appointment|meeting|doctor|dentist)\s+(?:.*?)(?:kal|aaj|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i,
-      /(?:schedule|set|create|bana|book)\s+(?:.*?)(?:appointment|meeting|event)/i,
-      /(?:\d{1,2}\s*baje|\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*(?:am|pm))\s+(?:.*?)(?:jaana|jana|hai|appointment|meeting)/i,
-    ]
-  },
-  UPDATE_EVENT: {
-    patterns: [
-      /(?:appointment|meeting|event)\s+(?:.*?)(?:ko\s+kar\s*do|badal|change|shift|move|postpone|reschedule)/i,
-      /(?:badal|change|shift|move|postpone|reschedule)\s+(?:.*?)(?:appointment|meeting|event)/i,
-      /(?:usko|usse|that|wo|woh)\s+(?:.*?)(?:kar\s*do|change|badal|shift)/i,
-    ]
-  },
-  CANCEL_EVENT: {
-    patterns: [
-      /(?:cancel|radd|band|delete)\s+(?:.*?)(?:appointment|meeting|event)/i,
-      /(?:appointment|meeting|event)\s+(?:.*?)(?:cancel|radd|band)/i,
-      /(?:woh|wo|that|usko)\s+(?:.*?)(?:cancel|radd|band|hata)/i,
-    ]
-  },
-  GET_DAILY_SCHEDULE: {
-    patterns: [
-      /(?:aaj|today|kal|tomorrow)\s+(?:.*?)(?:kya|what|schedule|plan|karna)/i,
-      /(?:kya|what)\s+(?:.*?)(?:karna\s*hai|schedule|plan)/i,
-      /(?:mera|my|aaj\s*ka|today'?s?)\s+(?:schedule|plan|agenda|din|day)/i,
-      /(?:aaj|today)\s+(?:mujhe|i)\s+(?:.*?)(?:karna|do)/i,
-      /(?:agli|next|upcoming)\s+(?:appointment|meeting)/i,
-    ]
+      /(?:\d+)\s*(?:rupaye|rupee|rs\.?|₹|rupaiye)/i,
+      /(?:maine|mene|i)\s+.*?(?:diye|diya|paid|given|bhara|bhar\s*diya|spent)/i,
+      /(?:bill|bijli|electricity|doodh|milk|sabzi|grocery|kirana|rent|kiraya)\s+.*?(?:diye|diya|paid|bhara)/i,
+      /(?:kharcha|expense|spent)/i,
+    ],
+    excludePatterns: [/\b(?:kab|when|kitna|kitne|how\s*much|have\s+i|did\s+i)\b|rakh\s*diya|rakh\s*di|rakha/i]
   },
   CREATE_REMINDER: {
     patterns: [
-      /(?:yaad\s*dila|remind|reminder)/i,
+      /(?:yaad\s*dila|remind\s*me|set\s*(?:a\s*)?reminder)/i,
       /(?:\d+)\s+(?:minute|mint|min|ghante|hour)\s+(?:baad|after|mein|bad)/i,
-      /(?:baad\s*mein|later)\s+(?:yaad|remind)/i,
     ]
   },
   SNOOZE_REMINDER: {
     patterns: [
-      /(?:snooze|baad\s*mein|later|thodi\s*der)/i,
+      /(?:snooze|thodi\s*der\s*baad|baad\s*mein\s*yaad)/i,
       /(?:abhi\s*nahi|not\s*now)/i,
     ]
   },
   COMPLETE_TASK: {
     patterns: [
-      /(?:ho\s*gaya|done|complete|khatam|finish|kar\s*liya|kar\s*diya)/i,
+      /^(?:ho\s*gaya|done|complete|completed|khatam|finish|kar\s*liya|kar\s*diya)$/i,
     ]
   },
-  LOG_MEDICATION: {
+  GET_DAILY_SCHEDULE: {
     patterns: [
-      /(?:dawai|dawa|medicine|tablet|goli|pill|bp\s*ki|sugar\s*ki).*?(?:le\s*li|kha\s*li|li\s*hai|le\s*liya|taken|took)/i,
-      /(?:maine|mene|i)\s+.*?(?:dawai|dawa|medicine|tablet|goli).*?(?:le\s*li|kha\s*li|li|taken|took)/i,
-      /(?:subah|morning|shaam|evening|dopahar|afternoon|raat|night)\s+(?:ki|ka)?\s*(?:dawai|medicine|tablet|goli)/i,
+      /(?:aaj|today|kal|tomorrow)\s+.*?(?:kya|what|schedule|plan|karna|events?)/i,
+      /(?:kya|what)\s+.*?(?:karna\s*hai|schedule|plan|to\s*do)/i,
+      /(?:mera|my|aaj\s*ka|today'?s?|kal\s*ka|tomorrow'?s?)\s+(?:schedule|plan|agenda|briefing)/i,
+      /(?:agli|next|upcoming)\s+(?:appointment|meeting|event)/i,
     ]
   },
-  LOG_EXPENSE: {
+  UPDATE_EVENT: {
     patterns: [
-      /(?:\d+)\s*(?:rupaye|rupee|rs|₹|rupaiye)/i,
-      /(?:maine|i)\s+(?:.*?)(?:diye|diya|paid|pay|given|bhara|bhar\s*diya)/i,
-      /(?:bill|bijli|electricity|doodh|milk|sabzi|grocery|kirana|rent|kiraya)\s+(?:.*?)(?:diye|diya|paid|pay|bhara)/i,
-      /(?:kharcha|expense|spent|kharch)/i,
+      /(?:appointment|meeting|event)\s+.*?(?:ko\s+kar\s*do|badal|change|shift|move|postpone|reschedule)/i,
+      /(?:badal|change|shift|move|postpone|reschedule)\s+.*?(?:appointment|meeting|event)/i,
+      /(?:usko|usse|that|wo|woh)\s+.*?(?:kar\s*do|change|badal|shift)/i,
     ]
   },
-  QUERY_RECORD: {
+  CANCEL_EVENT: {
     patterns: [
-      /(?:kya\s+maine|have\s+i|did\s+i)\s+(?:.*?)(?:li|liya|kiya|taken|done|paid)/i,
-      /(?:kab|when)\s+(?:.*?)(?:kiya|liya|taken|done|paid|bhara)/i,
-      /(?:kitna|how\s*much|kitne)\s+(?:.*?)(?:diya|paid|spent|kharch)/i,
+      /(?:cancel|radd|band|delete)\s+.*?(?:appointment|meeting|event)/i,
+      /(?:appointment|meeting|event)\s+.*?(?:cancel|radd|band)/i,
+      /(?:woh|wo|that|usko)\s+.*?(?:cancel|radd)/i,
+    ]
+  },
+  CREATE_EVENT: {
+    patterns: [
+      /(?:kal|aaj|parso|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next\s*week|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar)\s+.*?(?:jaana|jana|hai|appointment|meeting|doctor|dentist)/i,
+      /(?:appointment|meeting|doctor|dentist)\s+.*?(?:kal|aaj|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i,
+      /(?:schedule|set|create|book)\s+.*?(?:appointment|meeting|event)/i,
+      /(?:\d{1,2}\s*baje|\d{1,2}\s*:\s*\d{2}|\d{1,2}\s*(?:am|pm))\s+.*?(?:jaana|jana|hai|appointment|meeting)/i,
     ]
   },
   CHANGE_VOICE_SETTINGS: {
     patterns: [
       /(?:dheere|slowly|slow|fast|tez|aahista)\s+(?:bolo|bol|speak|batao)/i,
-      /(?:volume|awaaz|aawaz)\s+(?:.*?)(?:badha|kam|increase|decrease|up|down)/i,
-      /(?:zyada|louder|softer|quiet)/i,
+      /(?:volume|awaaz|aawaz)\s+.*?(?:badha|kam|increase|decrease|up|down)/i,
     ]
   },
   REPEAT_RESPONSE: {
@@ -118,40 +155,52 @@ const INTENT_PATTERNS = {
       /(?:dobara|phir\s*se|repeat|again|fir\s*se)\s+(?:batao|bolo|bol|tell|say|bata)/i,
       /(?:kya\s+bola|what\s+did\s+you\s+say|samjha\s*nahi|didn'?t\s+understand)/i,
     ]
+  },
+  DELETE_MEMORY: {
+    patterns: [
+      /(?:delete|hata|mita|remove|bhool\s*ja|forget)\s+.*?(?:yaad|memory|record)/i,
+      /(?:woh|that|ye|this)\s+.*?(?:delete|hata|remove|mita)/i,
+    ]
+  },
+  UPDATE_MEMORY: {
+    patterns: [
+      /(?:actually|darasal|asal\s*mein|correction)/i,
+      /(?:i\s+moved|shift\s+kar|badal\s*diya|change\s+that)/i,
+    ]
+  },
+  STORE_MEMORY: {
+    patterns: [
+      /(?:maine|mene|i)\s+.*?(?:rakha|rakh\s*diya|rakh\s*di|put|placed|kept)/i,
+      /(?:yaad\s*rakh|remember\s+that|remember\s+my|note\s+that|note\s+down|save\s+this)/i,
+      /(?:mera|meri|mere|my)\s+\S+.*?(?:is\s+on|is\s+in|is\s+at|mein\s+rehta|mein\s+hai|par\s+hai)/i,
+    ],
+    excludePatterns: [/\b(?:kahan|kaha|where|kidhar|kab|when|what)\b/i]
   }
 };
 
-/**
- * Extract entities from text using regex patterns
- */
-function extractEntities(text, intent) {
+function extractEntities(rawText, intent) {
+  const text = normalizeText(rawText);
   const entities = {};
 
-  // Extract time (X baje, X:XX, X am/pm) - but not standalone numbers like amounts
   const timeMatch = text.match(/(\d{1,2})\s*(?::(\d{2}))?\s*(baje|am|pm)/i)
     || text.match(/(\d{1,2}):(\d{2})/);
   if (timeMatch) {
-    let hours = parseInt(timeMatch[1]);
-    const minutes = timeMatch[2] ? parseInt(timeMatch[2]) : 0;
+    let hours = parseInt(timeMatch[1], 10);
+    const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
     const period = timeMatch[3]?.toLowerCase();
 
     if (period === 'pm' && hours < 12) hours += 12;
     if (period === 'am' && hours === 12) hours = 0;
-
-    // Handle "shaam" context for baje
     if (period === 'baje') {
       const hasEvening = /shaam|evening|dopahar|afternoon/i.test(text);
       if (hasEvening && hours < 12) hours += 12;
-      // If hours <= 6 and no morning context, assume PM for typical appointments
       if (hours <= 6 && hours > 0 && !(/subah|morning|savere/i.test(text))) {
         hours += 12;
       }
     }
-
     entities.time = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   }
 
-  // Extract date references
   const today = new Date();
   const indianToday = new Date(today.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
 
@@ -167,22 +216,16 @@ function extractEntities(text, intent) {
     entities.date = formatDate(dayAfter);
   }
 
-  // Day of week
   const dayMap = {
-    'monday': 1, 'somvar': 1, 'monday': 1,
-    'tuesday': 2, 'mangalvar': 2,
-    'wednesday': 3, 'budhvar': 3,
-    'thursday': 4, 'guruvar': 4,
-    'friday': 5, 'shukravar': 5,
-    'saturday': 6, 'shanivar': 6,
-    'sunday': 0, 'ravivar': 0, 'itwaar': 0
+    monday: 1, somvar: 1, tuesday: 2, mangalvar: 2,
+    wednesday: 3, budhvar: 3, thursday: 4, guruvar: 4,
+    friday: 5, shukravar: 5, saturday: 6, shanivar: 6,
+    sunday: 0, ravivar: 0, itwaar: 0
   };
-
   for (const [dayName, dayNum] of Object.entries(dayMap)) {
     if (new RegExp(`\\b${dayName}\\b`, 'i').test(text)) {
       const target = new Date(indianToday);
-      const currentDay = target.getDay();
-      let daysToAdd = dayNum - currentDay;
+      let daysToAdd = dayNum - target.getDay();
       if (daysToAdd <= 0) daysToAdd += 7;
       target.setDate(target.getDate() + daysToAdd);
       entities.date = formatDate(target);
@@ -190,71 +233,79 @@ function extractEntities(text, intent) {
     }
   }
 
-  // Next week
   if (/next\s*week|agle\s*hafte/i.test(text)) {
     const nextWeek = new Date(indianToday);
     nextWeek.setDate(nextWeek.getDate() + 7);
     entities.date = formatDate(nextWeek);
   }
 
-  // Extract amount
-  const amountMatch = text.match(/(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupaye|rupee|rs\.?|₹|rupaiye)/i);
+  if (/(?:agli|next|upcoming)\s+(?:appointment|meeting|event)/i.test(text)) {
+    entities.next_only = true;
+  }
+
+  const amountMatch = text.match(/(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rupaye|rupee|rs\.?|₹|rupaiye)/i)
+    || text.match(/(?:rs\.?|₹)\s*(\d+(?:,\d+)*(?:\.\d+)?)/i);
   if (amountMatch) {
     entities.amount = parseFloat(amountMatch[1].replace(/,/g, ''));
   }
 
-  // Extract item and location for memory
-  if (intent === 'STORE_MEMORY' || intent === 'RETRIEVE_MEMORY') {
-    // "mera X kahan hai" pattern
-    const itemMatch = text.match(/(?:mera|meri|mere|my)\s+(\S+(?:\s+\S+)?)\s+(?:kahan|where|kidhar)/i);
-    if (itemMatch) entities.item = itemMatch[1];
+  if (intent === 'STORE_MEMORY' || intent === 'RETRIEVE_MEMORY' || intent === 'UPDATE_MEMORY') {
+    const hiRetrieve = text.match(/(?:mera|meri|mere|my)\s+(\S+)\s+(?:kahan|kaha|where|kidhar)/i);
+    if (hiRetrieve) entities.item = hiRetrieve[1];
 
-    // "apna X ... Y mein rakha" pattern
-    const storeMatch = text.match(/(?:maine|mene|i)\s+(?:apna|apni|apne|my)\s+(\S+)\s+(?:.*?)\s*(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|put|kept)/i);
-    if (storeMatch) {
-      entities.item = storeMatch[1];
+    const enRetrieve = text.match(/where\s+(?:is|are|was|did\s+i\s+(?:put|keep|place))\s+(?:my|the)?\s*([a-zA-Z0-9\u0900-\u097F]+)/i);
+    if (!entities.item && enRetrieve) entities.item = enRetrieve[1];
+
+    const hiStore = text.match(/(?:maine|mene)\s+(?:apna|apni|apne|my)?\s*(\S+)\s+(?:.*?)\s*(?:mein|me|mai|par|pe)\s+(?:rakha|rakh)/i);
+    if (hiStore) {
+      entities.item = hiStore[1];
       entities.category = 'item_location';
-      const afterItem = text.slice(text.toLowerCase().indexOf(storeMatch[1].toLowerCase()) + storeMatch[1].length);
-      const locAfter = afterItem.match(/^\s*(.+?)\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
+      const afterItem = text.slice(text.toLowerCase().indexOf(hiStore[1].toLowerCase()) + hiStore[1].length);
+      const locAfter = afterItem.match(/^\s*(.+?)\s+(?:mein|me|mai|par|pe)\s+(?:rakha|rakh|hai|hain)/i);
       if (locAfter) entities.location = locAfter[1].trim();
     }
 
-    // Fallback location extraction if not matched above
-    if (!entities.location) {
-      const locationMatch = text.match(/(\S+(?:\s+\S+){0,2})\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
-      if (locationMatch) entities.location = locationMatch[1];
+    const enStore = text.match(/(?:put|kept|placed|moved)\s+(?:my|the)?\s*(\S+)\s+(?:in|on|inside|at|to)\s+(?:the\s+)?(.+?)(?:[.!?]|$)/i);
+    if (enStore) {
+      entities.item = enStore[1];
+      entities.location = enStore[2].trim();
+      entities.category = 'item_location';
     }
+
+    if (!entities.location) {
+      const locFallback = text.match(/(\S+(?:\s+\S+){0,2})\s+(?:mein|me|mai|par|pe|on|in)\s+(?:rakha|rakh|hai|hain|is)/i);
+      if (locFallback) entities.location = locFallback[1];
+    }
+
+    const kw = extractSearchKeywords(text);
+    if (kw.length > 0) entities.search_query = kw.join(' ');
   }
 
-  // Extract snooze duration
+  if (intent === 'QUERY_RECORD') {
+    const kw = extractSearchKeywords(text);
+    if (kw.length > 0) entities.search_query = kw.join(' ');
+  }
+
   const snoozeMatch = text.match(/(\d+)\s*(?:minute|mint|min)/i);
-  if (snoozeMatch) {
-    entities.snooze_minutes = parseInt(snoozeMatch[1]);
-  }
+  if (snoozeMatch) entities.snooze_minutes = parseInt(snoozeMatch[1], 10);
   const hourMatch = text.match(/(\d+)\s*(?:ghante|hour)/i);
-  if (hourMatch) {
-    entities.snooze_minutes = parseInt(hourMatch[1]) * 60;
-  }
+  if (hourMatch) entities.snooze_minutes = parseInt(hourMatch[1], 10) * 60;
 
-  // Extract person/doctor/etc.
   if (/\b(?:doctor|dentist|dr\.?)\b/i.test(text)) {
     entities.person = 'doctor';
     entities.category = 'appointment';
   }
 
-  // Extract medication info
-  if (/dawai|medicine|tablet|goli|pill/i.test(text)) {
+  if (/dawai|dawa|medicine|tablet|goli|pill/i.test(text)) {
     entities.category = 'medication';
-    const medMatch = text.match(/(?:bp|sugar|thyroid|heart|dil)\s*(?:ki|ka|ke)?\s*(?:dawai|medicine|tablet|goli)/i);
+    const medMatch = text.match(/(?:bp|sugar|thyroid|heart|dil)\s*(?:ki|ka|ke)?\s*(?:dawai|dawa|medicine|tablet|goli)/i);
     if (medMatch) entities.medication_type = medMatch[0];
-
     if (/subah|morning|savere/i.test(text)) entities.time_of_day = 'morning';
     else if (/dopahar|afternoon/i.test(text)) entities.time_of_day = 'afternoon';
     else if (/shaam|evening/i.test(text)) entities.time_of_day = 'evening';
     else if (/raat|night/i.test(text)) entities.time_of_day = 'night';
   }
 
-  // Extract expense category
   if (intent === 'LOG_EXPENSE') {
     if (/doodh|milk/i.test(text)) entities.expense_category = 'milk';
     else if (/bijli|electricity/i.test(text)) entities.expense_category = 'electricity';
@@ -267,26 +318,21 @@ function extractEntities(text, intent) {
   return entities;
 }
 
-/**
- * Classify intent from text
- */
-function classifyIntent(text) {
-  if (!text || text.trim().length === 0) {
+function classifyIntent(rawText) {
+  if (!rawText || rawText.trim().length === 0) {
     return { intent: 'GENERAL_CONVERSATION', confidence: 0.0, entities: {} };
   }
 
-  const normalised = text.trim().toLowerCase();
+  const normalised = normalizeText(rawText).trim().toLowerCase();
 
-  // Check specific intents before general ones
-  // Priority order: specific actions first, then general STORE/RETRIEVE
   const priorityOrder = [
     'RETRIEVE_MEMORY', 'QUERY_RECORD',
+    'UPDATE_MEMORY', 'DELETE_MEMORY',
     'LOG_MEDICATION', 'LOG_EXPENSE',
     'CREATE_REMINDER', 'SNOOZE_REMINDER', 'COMPLETE_TASK',
     'GET_DAILY_SCHEDULE',
     'UPDATE_EVENT', 'CANCEL_EVENT', 'CREATE_EVENT',
     'CHANGE_VOICE_SETTINGS', 'REPEAT_RESPONSE',
-    'DELETE_MEMORY', 'UPDATE_MEMORY',
     'STORE_MEMORY'
   ];
 
@@ -294,21 +340,17 @@ function classifyIntent(text) {
     const config = INTENT_PATTERNS[intent];
     if (!config) continue;
 
-    // Check exclude patterns first
-    if (config.excludePatterns) {
-      const excluded = config.excludePatterns.some(p => p.test(normalised));
-      if (excluded) continue;
-    }
+    if (config.excludePatterns?.some((p) => p.test(normalised))) continue;
 
     for (const pattern of config.patterns) {
       if (pattern.test(normalised)) {
-        const entities = extractEntities(text, intent);
+        const entities = extractEntities(rawText, intent);
         return {
           intent,
-          confidence: 0.7,
+          confidence: 0.75,
           entities,
           requires_clarification: false,
-          response_language: detectLanguage(text)
+          response_language: detectLanguage(rawText)
         };
       }
     }
@@ -318,27 +360,21 @@ function classifyIntent(text) {
     intent: 'GENERAL_CONVERSATION',
     confidence: 0.3,
     entities: {},
-    response_language: detectLanguage(text)
+    response_language: detectLanguage(rawText)
   };
 }
 
-/**
- * Detect language of text
- */
 function detectLanguage(text) {
   const hindiChars = (text.match(/[\u0900-\u097F]/g) || []).length;
   const englishWords = (text.match(/\b[a-zA-Z]+\b/g) || []).length;
-  const hindiWords = (text.match(/\b(?:maine|mera|meri|kahan|hai|hain|aaj|kal|baje|kya|mujhe|nahi|aur|ko|ka|ki|ke|se|mein|par|pe|aap|woh|yeh|karna|banana|dena|lena|jaana|aana)\b/gi) || []).length;
+  const hindiWords = (text.match(/\b(?:maine|mera|meri|kahan|hai|hain|aaj|kal|baje|kya|mujhe|nahi|aur|ko|ka|ki|ke|se|mein|par|pe|aap|woh|yeh|karna|dena|lena|jaana|aana|dawai|rupaye|chashma)\b/gi) || []).length;
 
   if (hindiChars > 0) return 'hi';
-  if (hindiWords > englishWords * 0.3) return 'hi';
-  if (hindiWords > 0 && englishWords > 0) return 'hi'; // Hinglish → respond in Hindi
-  return 'en';
+  if (hindiWords > 0) return 'hi';
+  if (englishWords > 0) return 'en';
+  return 'hi';
 }
 
-/**
- * Generate a response based on intent and result
- */
 function generateResponse(intent, entities, result, language = 'hi') {
   const isHindi = language === 'hi';
 
@@ -370,9 +406,14 @@ function generateResponse(intent, entities, result, language = 'hi') {
         : 'Sorry, I don\'t have any record of that.';
 
     case 'UPDATE_MEMORY':
+      if (result) {
+        return isHindi
+          ? `Theek hai, maine update kar diya hai${result.location ? ` ki ab yeh ${result.location} mein hai` : ''}.`
+          : `Got it, I've updated this${result.location ? ` to ${result.location}` : ''}.`;
+      }
       return isHindi
-        ? 'Theek hai, maine yeh jaankari update kar di hai.'
-        : 'Got it, I\'ve updated this information.';
+        ? 'Maaf kijiye, mujhe update karne ke liye pichli yaad nahi mili.'
+        : 'Sorry, I couldn\'t find an existing memory to update.';
 
     case 'DELETE_MEMORY':
       return isHindi
@@ -382,36 +423,53 @@ function generateResponse(intent, entities, result, language = 'hi') {
     case 'CREATE_EVENT':
       if (entities.date && entities.time) {
         return isHindi
-          ? `Theek hai, maine ${entities.date} ko ${entities.time} baje ka event save kar diya hai. Kya main aapko pehle yaad dila doon?`
-          : `Done, I've saved the event for ${entities.date} at ${entities.time}. Should I remind you beforehand?`;
+          ? `Theek hai, maine ${entities.date} ko ${entities.time} baje ka event save kar diya hai.`
+          : `Done, I've saved the event for ${entities.date} at ${entities.time}.`;
       }
-      return isHindi
-        ? 'Event save kar diya hai.'
-        : 'Event has been saved.';
+      return isHindi ? 'Event save kar diya hai.' : 'Event has been saved.';
 
-    case 'GET_DAILY_SCHEDULE':
-      if (result && result.events && result.events.length > 0) {
-        const eventList = result.events.map(e =>
-          `${e.event_time || 'Samay nirdharit nahi'} - ${e.title}`
-        ).join('. ');
+    case 'UPDATE_EVENT':
+      if (result) {
         return isHindi
-          ? `Aaj aapke ${result.events.length} kaam hain: ${eventList}`
-          : `You have ${result.events.length} events today: ${eventList}`;
+          ? `Theek hai, maine appointment ${result.event_date}${result.event_time ? ` ko ${result.event_time} baje` : ''} ke liye update kar di hai.`
+          : `Done, I've updated the appointment to ${result.event_date}${result.event_time ? ` at ${result.event_time}` : ''}.`;
       }
-      return isHindi
-        ? 'Aaj aapka koi event nahi hai.'
-        : 'You have no events scheduled for today.';
+      return isHindi ? 'Mujhe update karne ke liye koi appointment nahi mili.' : 'I couldn\'t find an appointment to update.';
+
+    case 'CANCEL_EVENT':
+      if (result) {
+        return isHindi ? 'Theek hai, maine woh appointment cancel kar di hai.' : 'Done, I\'ve cancelled that appointment.';
+      }
+      return isHindi ? 'Mujhe cancel karne ke liye koi appointment nahi mili.' : 'I couldn\'t find an appointment to cancel.';
+
+    case 'GET_DAILY_SCHEDULE': {
+      if (entities.next_only) {
+        if (result && result.title) {
+          return isHindi
+            ? `Aapki agli appointment ${result.event_date}${result.event_time ? ` ko ${result.event_time} baje` : ''} hai: ${result.title}.`
+            : `Your next appointment is on ${result.event_date}${result.event_time ? ` at ${result.event_time}` : ''}: ${result.title}.`;
+        }
+        return isHindi ? 'Aage koi appointment scheduled nahi hai.' : 'You have no upcoming appointments.';
+      }
+      const events = result?.events || (Array.isArray(result) ? result : []);
+      if (events.length > 0) {
+        const eventList = events.map((e) => `${e.event_time || 'Samay nirdharit nahi'} - ${e.title}`).join('. ');
+        return isHindi
+          ? `Schedule mein ${events.length} kaam hain: ${eventList}`
+          : `You have ${events.length} events: ${eventList}`;
+      }
+      return isHindi ? 'Is din koi event scheduled nahi hai.' : 'You have no events scheduled for that day.';
+    }
 
     case 'CREATE_REMINDER':
-      return isHindi
-        ? 'Theek hai, main aapko yaad dila doongi.'
-        : 'Sure, I\'ll remind you.';
+      return isHindi ? 'Theek hai, main aapko yaad dila doongi.' : 'Sure, I\'ll remind you.';
 
-    case 'SNOOZE_REMINDER':
+    case 'SNOOZE_REMINDER': {
       const mins = entities.snooze_minutes || 15;
       return isHindi
         ? `Theek hai, main ${mins} minute baad dobara yaad dilaungi.`
         : `Okay, I'll remind you again in ${mins} minutes.`;
+    }
 
     case 'COMPLETE_TASK':
       return isHindi
@@ -429,9 +487,7 @@ function generateResponse(intent, entities, result, language = 'hi') {
           ? `Theek hai, maine ₹${entities.amount} ka kharcha record kar liya hai.`
           : `Got it, I've recorded the expense of ₹${entities.amount}.`;
       }
-      return isHindi
-        ? 'Theek hai, maine kharcha record kar liya hai.'
-        : 'Got it, I\'ve recorded the expense.';
+      return isHindi ? 'Theek hai, maine kharcha record kar liya hai.' : 'Got it, I\'ve recorded the expense.';
 
     case 'QUERY_RECORD':
       if (result && result.length > 0) {
@@ -444,14 +500,10 @@ function generateResponse(intent, entities, result, language = 'hi') {
         : 'I don\'t have a record of this. This doesn\'t mean you didn\'t do it, just that it wasn\'t recorded.';
 
     case 'CHANGE_VOICE_SETTINGS':
-      return isHindi
-        ? 'Theek hai, maine settings badal di hain.'
-        : 'Done, I\'ve updated the settings.';
+      return isHindi ? 'Theek hai, maine awaaz ki setting badal di hai.' : 'Done, I\'ve updated the voice settings.';
 
     case 'REPEAT_RESPONSE':
-      return result || (isHindi
-        ? 'Maaf kijiye, mujhe pichli baat yaad nahi aa rahi.'
-        : 'Sorry, I don\'t recall what I said last.');
+      return result || (isHindi ? 'Maaf kijiye, mujhe pichli baat yaad nahi aa rahi.' : 'Sorry, I don\'t recall what I said last.');
 
     default:
       return isHindi
@@ -464,4 +516,11 @@ function formatDate(date) {
   return date.toISOString().split('T')[0];
 }
 
-module.exports = { classifyIntent, extractEntities, generateResponse, detectLanguage };
+module.exports = {
+  classifyIntent,
+  extractEntities,
+  generateResponse,
+  detectLanguage,
+  normalizeText,
+  extractSearchKeywords
+};

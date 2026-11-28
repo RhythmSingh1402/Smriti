@@ -133,6 +133,8 @@ function executeIntent(intent, entities, originalText) {
   try {
     switch (intent) {
       case 'STORE_MEMORY': {
+        const { normalizeText } = require('../services/fallbackAI');
+        const normalized = normalizeText(originalText);
         return memoryService.store({
           content: originalText,
           original_input: originalText,
@@ -141,19 +143,39 @@ function executeIntent(intent, entities, originalText) {
           location: entities.location,
           amount: entities.amount,
           person_name: entities.person,
+          tags: normalized !== originalText ? [normalized] : undefined,
           language: entities.response_language || 'hi'
         });
       }
 
       case 'RETRIEVE_MEMORY': {
-        const searchQuery = entities.item || entities.search_query || originalText;
-        return memoryService.search(searchQuery);
+        const { extractSearchKeywords } = require('../services/fallbackAI');
+        const candidates = [
+          entities.item,
+          ...(entities.search_query ? entities.search_query.split(/\s+/) : []),
+          ...extractSearchKeywords(originalText)
+        ].filter(Boolean);
+
+        for (const term of candidates) {
+          const hits = memoryService.search(term);
+          if (hits.length > 0) return hits;
+        }
+        return [];
       }
 
       case 'UPDATE_MEMORY': {
-        // Find the most recent relevant memory and update it
-        const searchQuery = entities.item || entities.search_query || '';
-        const memories = memoryService.search(searchQuery);
+        const { extractSearchKeywords } = require('../services/fallbackAI');
+        const candidates = [
+          entities.item,
+          ...(entities.search_query ? entities.search_query.split(/\s+/) : []),
+          ...extractSearchKeywords(originalText)
+        ].filter(Boolean);
+
+        let memories = [];
+        for (const term of candidates) {
+          memories = memoryService.search(term);
+          if (memories.length > 0) break;
+        }
         if (memories.length > 0) {
           const updateData = {};
           if (entities.location) updateData.location = entities.location;
@@ -225,6 +247,12 @@ function executeIntent(intent, entities, originalText) {
       }
 
       case 'GET_DAILY_SCHEDULE': {
+        if (entities.next_only) {
+          return calendarService.getNextEvent();
+        }
+        if (entities.date) {
+          return { date: entities.date, events: calendarService.getEventsForDate(entities.date) };
+        }
         return calendarService.getDailyBriefing();
       }
 
@@ -280,11 +308,20 @@ function executeIntent(intent, entities, originalText) {
       }
 
       case 'QUERY_RECORD': {
-        // Search for relevant records
-        const query = originalText;
-        const memories = memoryService.search(query);
-        const medications = memoryService.getMedication({ date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) });
-        return [...medications, ...memories].slice(0, 5);
+        const { extractSearchKeywords, normalizeText } = require('../services/fallbackAI');
+        const norm = normalizeText(originalText).toLowerCase();
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+        if (/dawai|dawa|medicine|tablet|goli|pill/i.test(norm)) {
+          return memoryService.getMedication({ date: today });
+        }
+
+        const keywords = extractSearchKeywords(originalText);
+        for (const kw of keywords) {
+          const hits = memoryService.search(kw);
+          if (hits.length > 0) return hits;
+        }
+        return [];
       }
 
       case 'REPEAT_RESPONSE': {

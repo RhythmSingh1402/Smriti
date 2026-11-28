@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Ensure clean test DB before loading services
+// Use isolated test DB so tests never collide with a running server
 const dataDir = path.resolve(__dirname, '..', 'data');
-const testDbPath = path.join(dataDir, 'smriti.db');
+const testDbPath = path.join(dataDir, 'smriti.test.db');
+process.env.SMRITI_DB_PATH = testDbPath;
 
 const { initializeDatabase } = require('../server/database/init');
 const { getDb, closeDb } = require('../server/database/db');
