@@ -1,0 +1,30 @@
+{
+  "name": "smriti",
+  "version": "1.0.0",
+  "description": "Smriti – A Voice-First Personal Memory and Daily Life Companion for the Elderly",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
+    "server:dev": "node --watch server/index.js",
+    "client:dev": "cd client && npx.cmd vite --host",
+    "build": "cd client && npx.cmd vite build",
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "voice",
+    "elderly",
+    "memory",
+    "assistant",
+    "hindi",
+    "multilingual"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "formdata-node": "^6.0.3"
+  }
+}
