@@ -6,7 +6,7 @@ class AIService {
   constructor() {
     this.geminiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
     this.groqChatEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
-    this.groqModel = 'llama-3.3-70b-versatile';
+    this.groqModel = 'llama3-70b-8192';
   }
 
   /**
