@@ -19,6 +19,7 @@ const config = {
   get hasGemini() { return !!this.geminiApiKey; },
   get aiMode() {
     if (this.hasGemini) return 'gemini';
+    if (this.hasGroq) return 'groq';
     return 'fallback';
   },
   get sttMode() {
