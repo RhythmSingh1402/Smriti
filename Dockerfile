@@ -1,6 +1,9 @@
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
+
+# Install build tools required by better-sqlite3 (node-gyp)
+RUN apk add --no-cache python3 make g++
 
 # Copy package files
 COPY package.json package-lock.json* ./
