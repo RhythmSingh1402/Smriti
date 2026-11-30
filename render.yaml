@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: smriti
+    runtime: node
+    buildCommand: npm install && cd client && npm install && npx vite build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: TZ
+        value: Asia/Kolkata
+      - key: GROQ_API_KEY
+        sync: false   # you will set this in Render dashboard
+      - key: GEMINI_API_KEY
+        sync: false   # you will set this in Render dashboard
