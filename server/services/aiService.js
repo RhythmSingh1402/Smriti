@@ -6,7 +6,40 @@ class AIService {
   constructor() {
     this.geminiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
     this.groqChatEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
-    this.groqModel = 'llama3-70b-8192';
+    this.groqModel = null; // resolved dynamically from Groq's models API
+  }
+
+  /**
+   * Resolve the best available Groq chat model at runtime
+   */
+  async _resolveGroqModel() {
+    if (this.groqModel) return this.groqModel;
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { 'Authorization': `Bearer ${config.groqApiKey}` }
+      });
+      if (!res.ok) throw new Error('Could not list Groq models');
+      const data = await res.json();
+      // Prefer larger/versatile chat models, skip whisper/guard/embedding models
+      const preferred = [
+        'llama-3.3-70b', 'llama-3.1-70b', 'llama3-70b',
+        'llama-3.1-8b', 'llama3-8b', 'llama-3',
+        'mixtral', 'gemma2', 'gemma'
+      ];
+      const models = (data.data || [])
+        .map(m => m.id)
+        .filter(id => !id.includes('whisper') && !id.includes('guard') && !id.includes('embed'));
+      for (const pref of preferred) {
+        const match = models.find(id => id.toLowerCase().includes(pref.toLowerCase()));
+        if (match) { this.groqModel = match; break; }
+      }
+      if (!this.groqModel && models.length > 0) this.groqModel = models[0];
+      console.log('Resolved Groq chat model:', this.groqModel);
+    } catch (e) {
+      console.error('Model resolution failed:', e.message);
+      this.groqModel = 'llama-3.1-8b-instant'; // last-resort default
+    }
+    return this.groqModel;
   }
 
   /**
@@ -273,6 +306,7 @@ Respond in this exact JSON format:
       content: `User said: "${text}"\n\nClassify the intent and extract entities. Respond ONLY with the JSON object.`
     });
 
+    const model = await this._resolveGroqModel();
     const response = await fetch(this.groqChatEndpoint, {
       method: 'POST',
       headers: {
@@ -280,7 +314,7 @@ Respond in this exact JSON format:
         'Authorization': `Bearer ${config.groqApiKey}`
       },
       body: JSON.stringify({
-        model: this.groqModel,
+        model,
         messages,
         temperature: 0.3,
         max_tokens: 1024,
